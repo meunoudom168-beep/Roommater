@@ -1,0 +1,306 @@
+            const cfg = configs[room] || {};
+            return cfg.operationalStatus !== 'Maintenance' && cfg.operationalStatus !== 'Dirty' && !overlaps(room,row.checkIn,row.checkOut);
+          });
+          const matching = cleanRooms.filter(room => typeMatches(room,row));
+          const assigned = matching[0] || cleanRooms[0] || (inventory || [])[0] || '';
+          if (!assigned) return row;
+          const assignedRow = { ...row, room: assigned, autoAssignedRoom: true, roomAssignmentSource: 'Auto-assigned because PDF had no room number' };
+          next[assigned] = [...(next[assigned] || []), {
+            id: '__IMPORT_RESERVATION_PLACEHOLDER__' + Date.now() + Math.random(),
+            checkIn: row.checkIn, checkOut: row.checkOut, status: getImportedReservationStatus(row.checkIn,row.checkOut),
+            referenceNo: row.confNo || '', surname: row.surname || '', lastName: row.lastName || ''
+          }];
+          return assignedRow;
+        });
+      };
+
+      const importGuestsFromPdf = async (event) => {
+        const file = event && event.target && event.target.files && event.target.files[0];
+        if (event && event.target) event.target.value = '';
+        if (!file) return;
+        if (!/\.pdf$/i.test(file.name || '') && file.type !== 'application/pdf') {
+          alert('Please select a PDF guest report.');
+          return;
+        }
+        setPdfImportBusy(true);
+        setPdfImportSummary(null);
+        setPdfImportStatus('Reading PDF guest report and preparing a fast import…');
+        try {
+          const lines = await extractPdfLines(file);
+          const extractedText = lines.map(x => cleanPdfText(x.text)).filter(Boolean).join('\n');
+          let parsed = parseGuestRowsFromText(extractedText);
+
+          // If the browser's PDF text ordering is imperfect, expose the extracted
+          // text to the user for editing/deleting lines and retrying the import.
+          if (!parsed.length) {
+            setPdfTextDraft(extractedText);
+            setPdfTextError('No reservation rows were detected automatically. Edit/delete the text below, then press Import Edited Text.');
+            setShowPdfTextEditor(true);
+            throw new Error('No reservation rows were found. Use Edit/Paste Import Text below to correct the extracted report text.');
+          }
+          if (!parsed.length) {
+            throw new Error('No guest rows were found. The PDF may be image-only/scanned, or its column text is different from the sample report.');
+          }
+
+          // The Arrivals section can be imported onto a different target check-in date.
+          // This preserves the original length of stay by shifting check-out by the same number of days.
+          // IMPORTANT: Keep the original Check-In / Check-Out dates from the PDF.
+          // Do not move all arrivals onto one selected date. The PDF contains
+          // reservations across the full report period (through 01/01/2027).
+          const unique = [];
+          const seen = new Set();
+          const normalizeImportIdentity = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          parsed.forEach(row => {
+            // RoomMaster confirmation/reference numbers are NOT unique: the same
+            // reference can legitimately appear on several room rows. Never dedupe
+            // by reference number alone. Only collapse a truly repeated extraction
+            // of the same guest in the same room for the same exact stay dates.
+            const key = [String(row.room || '').trim(), String(row.checkIn || '').slice(0,10), String(row.checkOut || '').slice(0,10), String(row.confNo || '').trim().toLowerCase(), normalizeImportIdentity(row.guest || `${row.surname || ''} ${row.lastName || ''}`), String(row.section || '')].join('|');
+            if (!seen.has(key)) { seen.add(key); unique.push(row); }
+          });
+
+          // Reservation Listing is also an authoritative source for room inventory:
+          // every valid room number in the listing must exist in the Availability
+          // table. Add missing room numbers instead of silently skipping bookings.
+          // Real Name PDF remains the priority source for confirming/correcting
+          // actual room assignments; this step only creates the listed room slot.
+          const nextRoomList = [...roomList];
+          const nextConfigs = { ...roomConfigs };
+          const normalizeRoomForInventory = value => String(value || '').trim().replace(/\s+/g, ' ');
+          unique.forEach(row => {
+            const importedRoom = normalizeRoomForInventory(row.room);
+            if (!importedRoom) return;
+            row.room = importedRoom;
+            if (!nextRoomList.includes(importedRoom)) nextRoomList.push(importedRoom);
+            if (!nextConfigs[importedRoom]) {
+              nextConfigs[importedRoom] = {
+                rate: Number(row.roomRate) > 0 ? Number(row.roomRate) : 150,
+                category: String(row.roomType || row.category || 'Standard').trim() || 'Standard',
+                operationalStatus: 'Clean',
+                breakdown: typeof defaultAccommodationBreakdown === 'function' ? defaultAccommodationBreakdown() : undefined
+              };
+            }
+          });
+          // Update the rate for newly discovered/configured rooms only when
+          // the existing room configuration does not already have a rate.
+          unique.forEach(row => {
+            if (nextRoomList.includes(row.room) && row.roomRate > 0 && nextConfigs[row.room] && !Number(nextConfigs[row.room].rate)) {
+              nextConfigs[row.room] = { ...nextConfigs[row.room], rate: row.roomRate };
+            }
+          });
+
+          const updated = { ...roomBookings };
+          nextRoomList.forEach(room => { if (!Array.isArray(updated[room])) updated[room] = []; });
+          // Performance: clone each affected room's booking list only once, not
+          // once per imported row. Large PDFs often contain many records per room.
+          const clonedRoomLists = new Set();
+          const normGuest = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+          let added = 0, updatedCount = 0, skippedOverlap = 0, noteOnlyUpdated = 0, skippedUnavailableRoom = 0;
+          const activeBooking = b => b && !['Cancelled','Canceled','No-Show','No Show','Cancelled Booking'].includes(String(b.status || '').trim());
+          const appendNote = (existingValue, incomingValue) => {
+            const oldText = String(existingValue || '').trim();
+            const newText = String(incomingValue || '').trim();
+            if (!newText || oldText.includes(newText)) return oldText;
+            return [oldText, newText].filter(Boolean).join('\n\n');
+          };
+          unique.forEach(row => {
+            const importedRefForNote = String(row.confNo || '').trim().toLowerCase();
+            const rowCI = String(row.checkIn || '').slice(0,10), rowCO = String(row.checkOut || '').slice(0,10);
+            const incomingReservationNote = String(row.reservationNote || '').trim();
+            // Real Name PDF room assignment has priority for an already in-house guest.
+            // If the reservation listing assigns that same reference/stay to another
+            // room, attach the listing note to the existing in-house room and cancel
+            // the duplicate listing-room assignment (kept as audit history).
+            // Only apply this safeguard when there is exactly one matching in-house
+            // booking across the configured rooms, so legitimate group references
+            // shared by multiple in-house rooms are not collapsed accidentally.
+            const todayForImport = todayLocal();
+            const inHouseStatuses = ['In-House','Checked-In','Checked In'];
+            const inHouseRefMatches = importedRefForNote && rowCI && rowCO ? Object.entries(updated).flatMap(([room, bookings]) =>
+              (Array.isArray(bookings) ? bookings : []).filter(b => activeBooking(b) &&
+                inHouseStatuses.includes(String(b.status || '')) &&
+                [b.referenceNo,b.confirmationNo,b.confirmationNumber,b.bookingNumber].some(v => String(v || '').trim().toLowerCase() === importedRefForNote) &&
+                String(b.checkIn || '').slice(0,10) <= todayForImport && String(b.checkOut || '').slice(0,10) > todayForImport
+              ).map((b,index) => ({ room, booking:b, index }))
+            ) : [];
+            const authoritativeInHouse = inHouseRefMatches.length === 1 ? inHouseRefMatches[0] : null;
+            if (authoritativeInHouse && authoritativeInHouse.room !== row.room && nextRoomList.includes(authoritativeInHouse.room)) {
+              const targetRoom = authoritativeInHouse.room;
+              if (!clonedRoomLists.has(targetRoom)) { updated[targetRoom] = [...(updated[targetRoom] || [])]; clonedRoomLists.add(targetRoom); }
+              const targetIndex = updated[targetRoom].findIndex(b => b && b.id === authoritativeInHouse.booking.id);
+              if (targetIndex >= 0) {
+                // Real Name PDF controls room assignment, but reservation notes
+                // must come only from the Reservation Listing PDF. Append that
+                // listing note to the matching reference in the already-assigned room.
+                const existing = updated[targetRoom][targetIndex];
+                const appendListingNote = (oldValue, newValue) => {
+                  const oldText = String(oldValue || '').trim();
+                  const newText = String(newValue || '').trim();
+                  if (!newText || oldText.includes(newText)) return oldText;
+                  return [oldText, newText].filter(Boolean).join('\n\n');
+                };
+                updated[targetRoom][targetIndex] = {
+                  ...existing,
+                  note: appendListingNote(existing.note || existing.reservationNote || existing.reservationNotes, incomingReservationNote),
+                  reservationNote: appendListingNote(existing.reservationNote || existing.note || existing.reservationNotes, incomingReservationNote),
+                  reservationNotes: appendListingNote(existing.reservationNotes || existing.reservationNote || existing.note, incomingReservationNote)
+                };
+                // Unassign only an exact reference + exact-stay duplicate in the
+                // listing's room. Keep a cancelled record for audit/history.
+                if (row.room && nextRoomList.includes(row.room) && row.room !== targetRoom) {
+                  if (!clonedRoomLists.has(row.room)) { updated[row.room] = [...(updated[row.room] || [])]; clonedRoomLists.add(row.room); }
+                  updated[row.room] = updated[row.room].map(b => {
+                    const sameRef = [b?.referenceNo,b?.confirmationNo,b?.confirmationNumber,b?.bookingNumber].some(v => String(v || '').trim().toLowerCase() === importedRefForNote);
+                    const sameDates = String(b?.checkIn || '').slice(0,10) === rowCI && String(b?.checkOut || '').slice(0,10) === rowCO;
+                    if (!b || !activeBooking(b) || !sameRef || !sameDates) return b;
+                    const auditText = `Unassigned by Import All Reservation: duplicate reference ${row.confNo || importedRefForNote} was already in-house in room ${targetRoom} per the Real Name PDF.`;
+                    return { ...b, status:'Cancelled', cancellationReason:auditText, note:appendNote(b.note || b.reservationNote || b.reservationNotes, auditText), reservationNote:appendNote(b.reservationNote || b.note || b.reservationNotes, auditText) };
+                  });
+                }
+                noteOnlyUpdated++;
+                return;
+              }
+            }
+            // Otherwise, match the reference + exact dates within the row's own room.
+            // If that room already has this exact reservation, enrich notes only.
+            let referenceDateMatch = null;
+            if (importedRefForNote && rowCI && rowCO && row.room && nextRoomList.includes(row.room)) {
+              const candidateList = updated[row.room] || [];
+              const foundIndex = candidateList.findIndex(b => activeBooking(b) &&
+                String(b.checkIn || '').slice(0,10) === rowCI && String(b.checkOut || '').slice(0,10) === rowCO &&
+                [b.referenceNo,b.confirmationNo,b.confirmationNumber,b.bookingNumber].some(v => String(v || '').trim().toLowerCase() === importedRefForNote));
+              if (foundIndex >= 0) referenceDateMatch = { room: row.room, index: foundIndex };
+            }
+            if (referenceDateMatch) {
+              const targetRoom = referenceDateMatch.room;
+              if (!clonedRoomLists.has(targetRoom)) { updated[targetRoom] = [...(updated[targetRoom] || [])]; clonedRoomLists.add(targetRoom); }
+              const existing = updated[targetRoom][referenceDateMatch.index];
+              const appended = appendNote(existing.note || existing.reservationNote || existing.reservationNotes, incomingReservationNote);
+              updated[targetRoom][referenceDateMatch.index] = {
+                ...existing,
+                note: appended,
+                reservationNote: appendNote(existing.reservationNote || existing.note || existing.reservationNotes, incomingReservationNote),
+                reservationNotes: appendNote(existing.reservationNotes || existing.reservationNote || existing.note, incomingReservationNote)
+              };
+              noteOnlyUpdated++;
+              return;
+            }
+            // No exact reference/date match: the PDF room must already exist and
+            // be free for the entire [check-in, check-out) interval. Occupied rows
+            // are skipped instead of overwriting or duplicating the reservation.
+            if (!row.room || !nextRoomList.includes(row.room)) { skippedUnavailableRoom++; return; }
+            const roomListForCheck = updated[row.room] || [];
+            const overlap = roomListForCheck.some(b => activeBooking(b) &&
+              String(b.checkIn || '').slice(0,10) < rowCO && String(b.checkOut || '').slice(0,10) > rowCI);
+            if (overlap) { skippedOverlap++; return; }
+            if (!clonedRoomLists.has(row.room)) {
+              updated[row.room] = [...(updated[row.room] || [])];
+              clonedRoomLists.add(row.room);
+            }
+            const list = updated[row.room];
+            const importedRef = String(row.confNo || '').trim().toLowerCase();
+            const importedGuest = normGuest(row.guest || `${row.surname || ''} ${row.lastName || ''}`);
+            // First match by confirmation/reference or guest name on exact dates.
+            let same = list.findIndex(b => {
+              if (!b || ['Cancelled','No-Show'].includes(String(b.status || '')) || String(b.checkIn || '').slice(0,10) !== String(row.checkIn || '').slice(0,10) || String(b.checkOut || '').slice(0,10) !== String(row.checkOut || '').slice(0,10)) return false;
+              const existingRef = String(b.referenceNo || b.confirmationNo || b.confirmationNumber || '').trim().toLowerCase();
+              if (importedRef && existingRef && importedRef === existingRef) return true;
+              const existingGuest = normGuest(`${b.surname || ''} ${b.lastName || ''}`);
+              return !!importedGuest && importedGuest === existingGuest;
+            });
+            // Critical duplicate check-in guard: reports sometimes change/omit the
+            // guest name or confirmation number after check-in. If this room already
+            // has an active In-House booking for the exact same stay dates, update
+            // that booking rather than adding a second Reserved record beside it.
+            if (same < 0) {
+              same = list.findIndex(b => b &&
+                ['In-House','Checked-In','Checked In'].includes(String(b.status || '')) &&
+                String(b.checkIn || '').slice(0,10) === String(row.checkIn || '').slice(0,10) &&
+                String(b.checkOut || '').slice(0,10) === String(row.checkOut || '').slice(0,10));
+            }
+            const booking = {
+              surname: row.surname,
+              lastName: row.lastName,
+              phone: '', email: '', idPassportNo: '', nationality: row.nationality || '',
+              checkIn: row.checkIn, checkOut: row.checkOut,
+              lengthOfStay: Math.max(1, row.nights || Math.round((new Date(row.checkOut)-new Date(row.checkIn))/86400000)),
+              roomRate: Number(row.roomRate || nextConfigs[row.room]?.rate || 150),
+              totalAmount: Number(row.roomRate || nextConfigs[row.room]?.rate || 150) * Math.max(1, row.nights || 1),
+              status: getImportedReservationStatus(row.checkIn,row.checkOut),
+              // Preserve the source report's occupancy exactly. The RoomMaster
+              // daily report's Ad column is authoritative; never replace an
+              // explicit 1 adult with the PMS form's default of 2.
+              pax: Number.isFinite(Number(row.adults)) ? Number(row.adults) + Math.max(0, Number(row.children ?? row.childPax ?? 0) || 0) : (Number.isFinite(Number(row.pax)) ? Number(row.pax) : 1),
+              adults: Number.isFinite(Number(row.adults)) ? Number(row.adults) : (Number.isFinite(Number(row.pax)) ? Number(row.pax) : 1),
+              childPax: Math.max(0, Number(row.children ?? row.childPax ?? 0) || 0),
+              children: Math.max(0, Number(row.children ?? row.childPax ?? 0) || 0),
+              bookingAgent: row.bookingSource || '',
+              sourceOfBooking: row.bookingSource || (row.section === 'Arrivals' ? 'Imported PDF - Arrivals' : row.section === 'Stayovers' ? 'Imported PDF - Stayovers' : 'Imported PDF - Departures'),
+              paymentMethod: row.paymentMethod || '',
+              sourceBookingAccountCode: '', referenceNo: row.confNo || ('PDF-' + Date.now() + '-' + added),
+              note: [row.reservationNote ? ('Reservation Note from PDF:\n' + row.reservationNote) : '', row.section === 'Departures' ? 'Imported from guest departures PDF. Guest is Checked Out on the report date.' : row.section === 'Stayovers' ? 'Imported from guest stayovers PDF. Guest is In-House.' : 'Imported from guest arrivals PDF. Guest is Reserved.'].filter(Boolean).join('\n\n'), passportScans: [], extraCharges: [], masterFolioItems: [],
+              auditLogs: { lastAuditedDate: null, auditedDaysCount: 0 }
+            };
+            if (same >= 0) {
+              const existing = list[same];
+              const preserveStatus = ['In-House','Checked-In','Checked In','Check-Out','Checked-Out'].includes(String(existing.status || ''));
+              const incomingNote = String(booking.note || booking.reservationNote || booking.reservationNotes || '').trim();
+              const existingNote = String(existing.note || existing.reservationNote || existing.reservationNotes || '').trim();
+              list[same] = {
+                ...existing, ...booking,
+                id: existing.id || booking.id,
+                status: preserveStatus ? existing.status : booking.status,
+                note: preserveStatus ? (existingNote || incomingNote) : (incomingNote || existingNote),
+                reservationNote: String(existing.reservationNote || '').trim() || String(existing.note || booking.reservationNote || ''),
+                reservationNotes: String(existing.reservationNotes || '').trim() || String(existing.reservationNote || existing.note || booking.reservationNotes || ''),
+                passportScans: Array.isArray(existing.passportScans) && existing.passportScans.length ? existing.passportScans : (booking.passportScans || []),
+                extraCharges: existing.extraCharges || booking.extraCharges || [],
+                masterFolioItems: existing.masterFolioItems || booking.masterFolioItems || [],
+                checkInCompletedAt: existing.checkInCompletedAt || existing.checkedInAt || booking.checkInCompletedAt,
+                checkedInAt: existing.checkedInAt || existing.checkInCompletedAt || booking.checkedInAt,
+                checkedInBy: existing.checkedInBy || booking.checkedInBy
+              };
+              updatedCount++;
+            }
+            else {
+              // IMPORTANT: imported PDF reservations must never be discarded because
+              // another reservation already occupies the same room/date range.
+              // The Availability Matrix will display ALL overlapping reservations
+              // for the affected dates instead of silently losing the records.
+              list.push(booking); added++;
+            }
+          });
+          setRoomList(nextRoomList);
+          setRoomConfigs(nextConfigs);
+          setRoomBookings(updated);
+          // After PDF import, position the Availability matrix on the imported
+          // reservation dates so the imported rooms are immediately visible.
+          // Each booking remains in roomBookings with its original/selected
+          // check-in and check-out dates; Availability marks every night where
+          // checkIn <= date < checkOut.
+          const importedCheckIns = unique.map(r=>String(r.checkIn||'')).filter(Boolean).sort();
+          const focusDate = importedCheckIns[0] || todayLocal();
+          const todayBase = new Date(todayLocal() + 'T12:00:00');
+          const focusBase = new Date(focusDate + 'T12:00:00');
+          const focusOffset = (!Number.isNaN(todayBase.getTime()) && !Number.isNaN(focusBase.getTime()))
+            ? Math.max(0, Math.round((focusBase.getTime() - todayBase.getTime()) / 86400000))
+            : 0;
+          setStartDateOffset(focusOffset);
+          const summary = { total: unique.length, added, updated: updatedCount, noteOnlyUpdated, skippedOverlap, skippedUnavailableRoom, rooms: new Set(unique.filter(r=>nextRoomList.includes(r.room)).map(r=>r.room)).size, arrivals: unique.filter(r=>r.section==='Arrivals').length, stayovers: unique.filter(r=>r.section==='Stayovers').length, departures: unique.filter(r=>r.section==='Departures').length };
+          setPdfImportSummary(summary);
+          setPdfImportStatus(`Import finished for ${file.name}. Added: ${added} • Updated: ${updatedCount} • Notes only: ${noteOnlyUpdated} • Skipped occupied: ${skippedOverlap} • Skipped unconfigured room: ${skippedUnavailableRoom}. Arrivals: ${summary.arrivals} • Stayovers: ${summary.stayovers} • Departures: ${summary.departures}.`);
+          alert(`Guest PDF import complete.\n\nRows found: ${summary.total}\nArrivals: ${summary.arrivals}\nStayovers: ${summary.stayovers}\nDepartures: ${summary.departures}\nNew reservations: ${added}\nUpdated reservations: ${updatedCount}\nReservation notes only: ${noteOnlyUpdated}\nSkipped because room was occupied: ${skippedOverlap}\nSkipped because room is not configured: ${skippedUnavailableRoom}\nRooms used: ${summary.rooms}`);
+        } catch (err) {
+          console.error('PDF guest import failed', err);
+          setPdfImportStatus('PDF import failed: ' + (err && err.message ? err.message : String(err)));
+          alert('Could not import the guest PDF. ' + (err && err.message ? err.message : 'Please use the same text-based report format as the sample.'));
+        } finally {
+          setPdfImportBusy(false);
+        }
+      };
+
+      const importGuestsFromTextDraft = () => {
+        setPdfTextError('');
+        let parsedRows = parseGuestRowsFromText(pdfTextDraft);
+        if (!parsedRows.length) {
+          setPdfTextError('No reservation row found. Keep the main row beginning with the confirmation number, for example: 44288 Amit Nagpal ... Reserved DDBG 023 29/09/2026 2 01/10/2026 CASH');

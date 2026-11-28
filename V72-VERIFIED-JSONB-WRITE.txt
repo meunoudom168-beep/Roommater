@@ -1,0 +1,16 @@
+LYNNAYA OUDOM PMS/POS — V72 VERIFIED JSONB WRITE
+
+V72 builds on V71 and retains its cloud diagnostics and durable local pending reservation queue.
+
+Reservation write verification changes:
+- Canonicalizes the submitted reservation snapshot using JSON serialization before sending it to Supabase. This matches the JSON representation stored in the PostgreSQL JSONB column and removes JavaScript-only undefined values.
+- Requests the saved row directly from the Supabase upsert using PostgREST .select(...).single().
+- Verifies the returned property_id and reservation JSON content against the submitted snapshot.
+- Does not require exact equality between the browser timestamp and the timestamp returned by PostgreSQL. Timestamp formatting/precision is not used as proof of JSON write failure; a valid returned updated_at is still required.
+- If PostgREST does not return a row, performs a separate read-back and compares the reservation content.
+- Retains the durable local queue unless the exact queued snapshot has been verified.
+- Genuine content mismatches still fail verification and keep the local pending copy for retry.
+
+No database schema change is required. The existing pms_reservation_store table and property_id conflict key are retained. PDF import remains manual; this update does not re-import PDFs at startup.
+
+Validation: JavaScript syntax checks and ZIP integrity checks performed. Live Supabase verification still requires deployment to the user's project and a real save test.

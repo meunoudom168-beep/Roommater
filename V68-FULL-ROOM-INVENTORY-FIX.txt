@@ -1,0 +1,11 @@
+Lynnaya Oudom PMS/POS V68 – Full Room Inventory Recovery
+
+Fix:
+- Corrected room inventory recovery when browser localStorage contains only a partial saved room list (for example, only PSUR).
+- The official room inventory in the application is now authoritative and is restored/persisted in full.
+- Updated the PWA service-worker cache version to v68 so devices can receive the corrected application.
+
+Important:
+- This fix restores the official room list configured in the application.
+- It does not delete reservation records, folio transactions, or Supabase data.
+- After deploying/updating, reload the app once. If an old cached page remains, use the app's Repair App Cache option and reload.

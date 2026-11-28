@@ -1,0 +1,15 @@
+LYNNAYA OUDOM PMS/POS V74 — SHIFT MODAL & AUDIT PACK FIX
+
+Changes:
+1. Raised modal overlay stacking above the fixed navigation bar so Close Shift and other dialogs remain visible and clickable on mobile.
+2. Run Audit now archives the audit snapshot and opens the Official Audit Pack in a print-ready window, triggering the browser print / Save as PDF dialog.
+3. The report includes Master and Extra Folio journal rows, POS sales, Desk Folio, Accounts Receivable and Accounts Payable records present in the saved audit snapshot.
+4. If pop-ups are blocked, the app downloads an HTML Audit Pack fallback that can be opened and printed to PDF.
+5. Updated PWA service-worker cache version to v74.
+
+IMPORTANT: Mobile browsers and Android WebView may require the user to choose “Save as PDF” in the system print dialog. Websites cannot silently write a PDF file to the device without browser permission.
+
+V74 is based on the V73 package. Existing Supabase setup and data tables are retained. No database migration is required for these UI/report changes.
+
+
+V75 UPDATE: After posting a folio account entry, the Folio Account Preview remains open. The newly posted transaction and recalculated balances stay visible; only the posting form inputs are cleared. The user can close the preview manually when finished. Service worker cache version updated to v75.

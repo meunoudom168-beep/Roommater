@@ -1,0 +1,11 @@
+LYNNAYA OUDOM PMS/POS — V71 CLOUD DIAGNOSTICS
+
+V71 builds on V70 without changing its durable reservation queue or database schema.
+
+When a reservation cloud operation fails, the app now displays the actual browser/Supabase error text, PostgREST error code, details and hint (when provided), with a Retry cloud connection button. The error is cleared after a successful cloud operation. This is intended to identify whether the live failure is a connection/network issue, missing table/column, authentication/key problem, or row-level security permission issue.
+
+The diagnostic text does not expose the Supabase key. It may show database/table/policy error details needed for troubleshooting.
+
+Important: V71 has not been tested against the user's live Supabase project from this build environment. The displayed error is needed to identify the exact live cause. Pending local reservation data remains protected in the existing V70 localStorage queue; do not clear app/browser data while cloud save is pending.
+
+Deploy all files in this ZIP together over V70. Open the app online and wait for the diagnostic. If an error appears, share its exact text. If the old status remains, refresh the app once while online to load the V71 service worker cache.

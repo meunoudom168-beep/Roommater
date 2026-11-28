@@ -1,0 +1,7 @@
+Version 41 update
+- On PMS app launch, checks Supabase pdf_documents newest-first and auto-imports the latest matching Reservation Listing PDF and Real Name PDF.
+- Both primary import buttons now import the latest matching PDF from Supabase; local file import remains available separately.
+- Previous Reservation Listing PDF-imported records missing from the newest file are marked Cancelled and retained for audit history.
+- Previous Real Name PDF-imported records missing from the newest file are marked Cancelled and retained for audit history.
+- Manually entered reservations are not targeted by the replacement reconciliation. Reservation records are not deleted.
+- Service worker cache version updated to v41.

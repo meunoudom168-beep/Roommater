@@ -1,0 +1,14 @@
+V80 USER ADMIN FUNCTION ENDPOINT UPDATE
+
+The V80 browser app now invokes the Supabase Edge Function named swift-service:
+https://xrwilufgneaoitwratgt.supabase.co/functions/v1/swift-service
+
+The Edge Function source is located at:
+supabase/functions/swift-service/index.ts
+
+If swift-service is already deployed with this exact V80 source code, no further function deployment is needed. If it is only an auto-generated template or has different code, deploy this folder using the Supabase CLI:
+  supabase functions deploy swift-service
+
+Then deploy this updated ZIP to the same Netlify site. The app's User Administration calls swift-service for create, activate/deactivate, and delete operations.
+
+Do not delete existing Edge Functions. Keep service-role credentials only in Supabase's server-side environment.

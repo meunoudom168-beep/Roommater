@@ -1,0 +1,14 @@
+LYNNAYA V81 — LATEST RESERVATION RELOAD REPAIR
+
+Targeted change:
+- At startup, read the current Supabase reservation row before recovering a local pending queue.
+- Compare the pending queue's queuedAt timestamp with Supabase updated_at.
+- If Supabase is newer (or effectively same-time), keep the cloud snapshot and discard only the exact stale queue item.
+- If the pending queue is genuinely newer, preserve and upload it, then verify the returned JSONB snapshot.
+- Preserve the existing property_id, reservation JSON structure, notes, staff configuration, and all other PMS/POS features.
+- Bumped the PWA service-worker URL cache version to v81.
+
+Important:
+- This is a code-level repair; it does not run SQL or modify Supabase data.
+- Live persistence must still be verified against the configured staging Supabase project.
+- Do not clear browser storage. The startup logic now resolves stale queue vs cloud using timestamps.

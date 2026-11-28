@@ -1,0 +1,54 @@
+LYNNAYA OUDOM PMS/POS — V70 DURABLE AND VERIFIED SUPABASE RESERVATION SYNC
+
+Purpose
+V70 fixes the V69 weakness where the pending reservation snapshot existed only
+in JavaScript memory. A browser close or app restart could therefore discard a
+change that had not finished uploading.
+
+Reservation save workflow
+1. Reservation PDFs remain manual staff actions. The app does not automatically
+   re-import a stored reservation PDF when it opens.
+2. When roomBookings changes, V70 writes the complete pending snapshot to a
+   property-specific localStorage queue before starting the cloud request.
+3. If the app closes, reloads, or loses connectivity before upload completes,
+   the next successful connection reads the pending queue and retries it.
+4. Supabase writes use the existing public.pms_reservation_store table and
+   property_id + room_bookings JSONB record. No new table is introduced.
+5. After an upsert, V70 reads the row back and verifies the saved timestamp and
+   reservation snapshot. The success message is shown only after verification.
+6. A pending queue entry is removed only after the exact snapshot has been
+   verified in Supabase. Failed or unverified writes remain queued for retry.
+7. The existing local reservation cache remains in place for offline use.
+
+What is preserved
+- Existing reservation records, statuses, room assignments, folio charges and
+  payments remain in the room_bookings snapshot.
+- Existing PDF import screens and manual import actions are retained.
+- Existing Supabase table, property selection, Realtime channel and polling
+  fallback are retained.
+- Existing SQL setup is retained; no new migration is required if the V69
+  pms_reservation_store table and policies are already installed.
+
+Important verification limits
+- Static JavaScript syntax checks and ZIP integrity checks can be performed
+  before delivery. They do not prove that a particular live Supabase project
+  has the correct URL, key, table, RLS permissions, or network access.
+- The live Supabase project must be tested with a real staff login and a test
+  reservation. The status now means the row was read back and matched, but it
+  cannot prove another device is configured for the same property/project.
+- The queue uses browser localStorage. Do not clear browser/app site data while
+  a cloud save is pending. If the device is cleared or lost before upload, a
+  local-only pending change cannot be recovered from that device.
+- Concurrent edits made on separate devices to the same full property snapshot
+  are still last-write-wins. Avoid editing the same reservation simultaneously
+  on multiple devices until row-level conflict handling is implemented.
+
+Deployment
+1. Extract all ZIP files and upload them together to the same HTTPS website
+   folder, replacing the prior V69 files.
+2. Keep index.html, sw.js, manifest.webmanifest and the icon files together.
+3. Reopen the app online so the V70 service worker cache is installed.
+4. Test with a non-critical reservation: change its guest name, wait for
+   “All changes saved and verified in Supabase”, close and reopen the app, and
+   confirm the new name remains. Then test check-in and another reopen.
+5. Do not re-import the original reservation PDF as part of this test.

@@ -1,0 +1,47 @@
+LYNNAYA OUDOM PMS/POS — V69 RELIABLE RESERVATION CLOUD SAVE
+
+Purpose
+V69 strengthens the existing Supabase reservation store. Supabase remains the
+shared source of truth; localStorage remains an offline cache only.
+
+Workflow
+1. Import a reservation PDF manually from the reservation import screen.
+2. The imported reservation records are saved through the existing
+   pms_reservation_store table (property_id + room_bookings JSONB).
+3. Check-in, edits, room moves, folio charges/payments, and check-out update the
+   roomBookings state. Each resulting snapshot is written to local cache first
+   and queued for Supabase automatically.
+4. The cloud save queue processes the newest snapshot, prevents older snapshots
+   from replacing newer pending edits, and retries failed saves with increasing
+   delays up to 30 seconds. Reconnection triggers another save attempt.
+5. When the app opens, it loads the latest saved Supabase reservation snapshot.
+   Local data is retained as an offline cache/backup.
+6. An old PDF is never automatically imported at startup. PDF imports remain
+   explicit staff actions only.
+
+Cloud status
+The app header shows reservation sync state, including Saving changes to cloud,
+All changes saved to Supabase, Offline queued, or Cloud save pending. Staff
+should wait for the All changes saved to Supabase message before closing the app
+when they have made important changes and a network connection is available.
+
+Supabase setup
+V69 continues to use the existing public.pms_reservation_store table. No new
+SQL migration is required if RESERVATION-SUPABASE-SQL.sql was already run and
+Realtime is enabled. If the table is missing, run that SQL file in the correct
+hotel's Supabase project.
+
+Important limitations
+- The browser cannot guarantee completion of a network request if the user
+  force-closes the app, kills the browser, or loses power while a save is in
+  flight. The local cache and automatic retry protect pending work on that
+  device, but staff should wait for the cloud-saved status when online.
+- This update does not independently test your live Supabase URL, table, RLS,
+  permissions, or multi-device connection. Those require your project access
+  and real staff devices.
+- The existing SQL policies grant broad anon access. This is only appropriate
+  for a private trusted deployment. For a public production deployment, use
+  Supabase Auth and restrict row access by authenticated property/staff role.
+- PDF files may remain stored in Supabase Storage as source documents, but the
+  PDF is not the live reservation database and must not overwrite newer records
+  unless a staff member deliberately imports it again.

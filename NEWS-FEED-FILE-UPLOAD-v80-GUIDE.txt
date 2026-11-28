@@ -1,0 +1,25 @@
+LYNNAYA V80 NEWS FEED - SUPABASE FILE ATTACHMENTS UPGRADE
+
+What changed:
+- News Feed attachments now support PDF, image, Word, Excel, PowerPoint, CSV, TXT, ZIP, and other browser-selected files.
+- Non-PDF attachments are stored in the private Supabase Storage bucket `news-feed-files`.
+- PDF attachments continue to use `pdf-files` and remain in the PDF Library metadata table.
+- PDF Reservation Listing auto-import behavior is retained for recognized PDFs.
+- Posts now store attachment bucket, MIME type, and size in the pms_news_posts table.
+- The News Feed offers Open / Download and Delete Attachment actions.
+- Deleting a file verifies the post removal and removes its Storage object; PDF Library metadata is also removed for PDF files.
+- Generic files are limited to 50 MB; PDFs remain limited to 25 MB due to the existing pdf-files bucket configuration.
+
+REQUIRED SUPABASE SETUP BEFORE DEPLOYING:
+1. Open your Supabase project -> SQL Editor.
+2. Run `NEWS-FEED-GENERIC-FILES-SUPABASE-SQL.sql`.
+   (The same migration is appended to `NEWS-FEED-SUPABASE-SQL.sql`.)
+3. Confirm the `news-feed-files` Storage bucket exists and is private.
+4. Deploy the updated app and test uploading an image or DOCX file, refresh News Feed from another device, open/download it, and delete it.
+
+Existing News Feed PDF posts remain compatible; missing bucket metadata is backfilled as `pdf-files`.
+
+SECURITY NOTE:
+This migration follows the existing Lynnaya shared-client access pattern and grants the `anon` and `authenticated` roles access through permissive RLS policies. Before public production use, replace these policies with staff-authenticated and role/property-scoped policies appropriate to your hotel. Do not expose a Supabase service-role key in the browser app.
+
+Package checks are code/package checks only. The migration must be executed in the user's Supabase project; this package cannot apply it remotely.

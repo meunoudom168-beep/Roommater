@@ -1,0 +1,37 @@
+LYNNAYA OUDOM PMS v65 — HOTEL DATABASE CONFIGURATION GUIDE
+
+CURRENT LYNNAYA OUDOM INSTALLATION
+1. Keep the current live site and v64 ZIP as your backup.
+2. In the existing Lynnaya Supabase project, open SQL Editor.
+3. Review SUPABASE-MAIN-ADMIN-ROLE-MIGRATION.sql and confirm that
+   oudommeun9@gmail.com is the intended Main Admin account.
+4. Run that migration. It promotes that account to role main_admin and leaves
+   meunoudom168@gmail.com as admin. It does not delete reservations or PDFs.
+5. Deploy the v65 ZIP to the Lynnaya website only after the SQL migration succeeds.
+6. Open the website, log out if necessary, and use Hotel Database Configuration.
+7. Enter the Main Admin email/password for the currently connected Lynnaya project.
+8. Enter the target project's URL and publishable/anon key. Do not use a secret or
+   service_role key. Press Verify Main Admin & Save Connection.
+9. The app checks the target Supabase Auth health endpoint, saves the connection
+   on this device, then reloads. Staff must sign in using Auth users from the
+   selected target project.
+
+NEW HOTEL
+- Create a separate Supabase project and a separate website deployment for the hotel.
+- Install a complete, audited PMS schema with authenticated staff RLS policies,
+  required tables, and the private pdf-files Storage bucket before staff go live.
+- Create the hotel's first Auth user and bootstrap that user as main_admin.
+- SUPABASE-NEW-HOTEL-MAIN-ADMIN-TEMPLATE.sql is only the role-bootstrap template;
+  it is NOT the complete PMS schema installation.
+- Configure that hotel's dedicated website to use its own Supabase URL and public
+  key. The current v65 configuration UI authorizes a change against the existing
+  connected project's Main Admin, so provisioning a brand-new hotel's first
+  project still requires a deployment/bootstrap step by the platform operator.
+
+SECURITY / LIMITATIONS
+- Never paste a service_role or secret key into the website.
+- Each hotel's website must be on its own deployment/origin. Do not use one browser
+  origin to switch back and forth between different hotels in this release.
+- Connection settings are saved in local browser storage, so setup is per device.
+- A successful endpoint check is not a full PMS schema/RLS/PDF import test.
+- No remote database or Netlify deployment is modified by this package itself.

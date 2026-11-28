@@ -1,0 +1,120 @@
+LYNNAYA OUDOM PMS/POS — V79 STAGING REPAIR PACKAGE
+================================================
+THIS IS A STAGING BUILD. DO NOT DEPLOY OVER THE LIVE LYNNAYA WEBSITE.
+
+STAGING SAFETY CHANGES IN THIS PACKAGE
+- The browser uses a separate local setting key: lynnaya_v79_staging_supabase_config_v1.
+- There is no built-in Lynnaya production URL or publishable key fallback.
+- The known Lynnaya production project ID ylbkohccjgpknfunvrgo is blocked.
+- If no staging database is configured, the app stays on the login screen and
+  asks the operator to configure the dedicated staging Supabase project.
+- The V79 staging service-worker cache is separately versioned.
+
+DATABASE SETUP ORDER — DEDICATED STAGING PROJECT ONLY
+1. Create a NEW Supabase project for staging. Do not use the production project.
+2. In that staging project, run V79-STAGING-STAFF-AUTH-BOOTSTRAP.sql.
+   This creates public.pms_staff_profiles with all V79 role values and secure
+   self/admin profile policies. It does not create passwords or Auth users.
+3. In Supabase Dashboard > Authentication > Users, create the dedicated staging
+   Main Admin user. Set its password privately in Supabase.
+4. Edit the email placeholder in V79-STAGING-MAIN-ADMIN-BOOTSTRAP.sql to match
+   that exact staging Auth user, then run the script in the same staging project.
+5. Run V79-OPERATIONS-FOUNDATION.sql only after the staff profile table and
+   staging Main Admin profile are verified.
+6. Deploy this ZIP to a separate Netlify staging site/origin. Do not overwrite
+   https://iq-vip.netlify.app or any production deployment.
+7. On the staging login page, open Hotel Database Configuration. Enter the
+   staging project URL, publishable/anon key, and staging Main Admin credentials.
+   Verify the target Main Admin and save. Never use a service_role/secret key.
+
+ROLE SAFETY
+- main_admin, admin, manager, reception, housekeeping, cashier and staff remain
+  distinct role values. Existing admin accounts are not automatically promoted.
+- The staging bootstrap assigns only the staging Auth user specified by you to
+  main_admin. Do not copy production staff rows into staging.
+- Add other staging users deliberately after creating their Auth accounts.
+
+IMPORTANT LIMITATIONS
+- The package is a V78-derived application shell with a V79 staging auth/config
+  foundation and the V79 additive SQL. It is not a completed V79 operations UI.
+- V79 operations workflows described in the guide still require implementation
+  and testing. Static checks cannot prove Supabase connectivity or RLS behavior.
+- No Supabase database or Netlify deployment is changed by preparing this ZIP.
+
+LYNNAYA OUDOM PMS/POS — V79 ULTIMATE OPERATIONS FOUNDATION
+
+This package is the first V79 engineering foundation based on the supplied V78
+Next Generation Operations Hub ZIP.
+
+IMPORTANT STATUS
+This is NOT yet the completed all-five-feature production release. The existing
+V78 application code is retained to protect live operations. This package adds
+an additive Supabase schema foundation and implementation notes for the next
+integration pass. Do not describe the new tables as active application features
+until the UI, sync layer, and live RLS tests are completed.
+
+WHAT THE EXISTING V78 SOURCE ALREADY CONTAINS
+- POS sales, payment methods, cashier shift close reports, and day-end reports.
+- Manager Dashboard with occupancy, room revenue, POS revenue, ADR, RevPAR,
+  payment summaries, and operational movements.
+- Supabase Auth staff profiles with the existing admin/staff roles.
+- V77 operational-state cloud retry/verification behavior and PWA shell caching.
+
+WHAT V79 ADDS IN THIS FOUNDATION
+- Additive Supabase tables for outlet definitions, cashier shift sessions,
+  automation rule configuration, notifications, audit events, and sync conflicts.
+- Property-scoped access helper functions and role-aware RLS policies.
+- Expanded role values: main_admin, admin, manager, reception, housekeeping,
+  cashier, and staff.
+- No destructive changes to reservation, folio, posting, payment, POS sales,
+  room configuration, or existing audit data.
+
+DEPLOYMENT SAFETY
+1. Keep the V78 ZIP and a database backup.
+2. Review V79-OPERATIONS-FOUNDATION.sql before running it.
+3. Run it in the correct Supabase project SQL Editor only after confirming that
+   public.pms_staff_profiles exists (V64 secure-auth setup).
+4. Existing staff profiles are not automatically assigned a property. An admin
+   must set property_id or add rows to pms_v79_staff_property_access before
+   property-scoped access works.
+5. Existing role values are preserved. Assign the new roles deliberately.
+6. Do not deploy this as a finished V79 application yet; the current index.html
+   remains the V78 UI until the V79 UI and data adapters are implemented.
+
+FEATURE INTEGRATION STILL REQUIRED
+Advanced POS:
+- Connect outlet selection to each new bill and preserve outlet_id on every sale.
+- Connect existing shift close/day-end calculations to pms_v79_cashier_shifts.
+- Validate refunds/voids and payment reconciliation against the existing ledger.
+
+Automation Center:
+- Build schedule editor, notification templates, delivery logs and retry UI.
+- Use a trusted server-side scheduler/Edge Function for reliable scheduled
+  delivery. A browser-only timer cannot run when the app is closed.
+
+Management Intelligence:
+- Extend the existing Manager Dashboard with trend charts and outlet comparisons.
+- Reconcile revenue definitions against folios, postings and POS sales to avoid
+  double counting.
+
+Multi-user Control:
+- Build user/role/property assignment UI and enforce permissions in RLS.
+- Supabase Auth users must be provisioned securely; never store passwords in
+  localStorage or expose service_role keys in the browser.
+
+Cloud Reliability:
+- Connect sync-conflict records to the V77 retry queue and verified JSONB writes.
+- Add revision-aware resolution and test offline/reconnect and two-device edits.
+- Never replace a newer local revision with an older cloud snapshot.
+
+TESTING REQUIRED BEFORE PRODUCTION
+- SQL migration on a staging Supabase project first.
+- Login tests for each role and property.
+- POS outlet, payment, shift open/close, refund/void and day-end reconciliation.
+- Automation delivery while the app is closed and after a failed delivery.
+- Offline edit, browser restart, reconnect, simultaneous edits on two devices.
+- Regression tests for reservations, folios, postings, payments and room configs.
+
+No live Supabase access is available in this build environment. Database execution,
+RLS behavior, notification delivery, and multi-device sync must be verified in
+your actual Supabase project before production deployment.

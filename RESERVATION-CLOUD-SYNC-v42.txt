@@ -1,0 +1,19 @@
+LYNNAYA OUDOM PMS v42 — RESERVATION CLOUD SYNC
+
+What changed:
+- Supabase table public.pms_reservation_store is the shared reservation source.
+- Each property profile has a separate cloud record (property_id).
+- On app start, the app loads the latest cloud reservations.
+- If no cloud record exists yet, the app uploads the existing local reservations once.
+- Reservation edits are saved to Supabase automatically after a short debounce.
+- Supabase Realtime broadcasts changes to other open devices.
+- Local storage remains an offline cache/backup. If cloud save fails, local edits remain on the device and the status indicator reports the problem.
+- The app shows a cloud sync status at the bottom right.
+
+REQUIRED FIRST STEP:
+Run RESERVATION-SUPABASE-SQL.sql in Supabase Dashboard > SQL Editor, then deploy this ZIP to Netlify.
+
+SECURITY NOTE:
+The existing app uses a browser publishable key and its own local login. The included SQL policies grant anon access to the reservation table to keep this current app working. This is NOT a secure multi-user authorization model for a public deployment. Before public production use, enable Supabase Auth and replace anon policies with authenticated staff-only policies. Never put a Supabase service_role/secret key in the HTML.
+
+Cloud sync requires internet. Offline changes remain in local storage; they are not guaranteed to upload until the app reconnects and a subsequent reservation update occurs. Always maintain regular backups.

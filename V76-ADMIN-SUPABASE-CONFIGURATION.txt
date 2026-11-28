@@ -1,0 +1,19 @@
+LYNNAYA OUDOM PMS/POS — V76 ADMIN SUPABASE CONFIGURATION
+
+Changes:
+- Adds Supabase Project URL and publishable/legacy anon key fields to Admin > System Backup, Restore & Audit.
+- Adds a read-only cloud health check for public.pms_app_state_store.
+- Saves project configuration locally on the current device and reloads the app to reconnect.
+- Explicitly warns administrators never to put a service_role key or database password in a browser app.
+- Updates the deployment warning to distinguish Netlify static hosting from the configured Supabase backend.
+- Expands the operational-state synchronization allowlist to include room configuration/list and tax settings.
+- Keeps reservation records on their existing dedicated reservation synchronization path.
+- Updates the PWA service-worker cache to V76.
+
+Important:
+- The V73 SQL migration remains required if public.pms_app_state_store has not already been created.
+- Configure the same Supabase Project URL and publishable/anon key separately on every device that uses the app.
+- The health check tests access to pms_app_state_store using the currently entered public key and current auth session.
+- A successful table read does not prove every table/module is fully synchronized. Check each module's cloud status and test real saves on each device.
+- Supabase RLS policies and Supabase Auth must remain enabled and correctly configured.
+- Never use a service_role key in the browser.

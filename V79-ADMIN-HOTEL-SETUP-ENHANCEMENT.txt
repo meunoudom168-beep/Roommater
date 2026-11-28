@@ -1,0 +1,31 @@
+LYNNAYA OUDOM PMS V79 — ADMIN HOTEL SETUP ENHANCEMENT
+====================================================
+
+WHAT THIS PATCH CHANGES
+- The existing Lynnaya default room inventory is retained as the first-run fallback.
+- The app no longer forcibly resets the room inventory to the original hard-coded list on every render.
+- Administrator-added room identifiers are now retained in the existing room-list setting.
+- Room configuration initialization now includes custom rooms, so the existing Admin Settings room-rate/category/status controls can configure them.
+- Existing room identifiers, reservation records, folios, payments, and Supabase project settings are not migrated, deleted, or rewritten by this patch.
+
+HOW TO USE
+1. Deploy this ZIP only to the separate V79 staging Netlify site.
+2. Sign in using an existing authorized administrator account.
+3. Open Admin Settings & Room Configuration Center.
+4. Use the existing room creation workflow to add a room. Enter its room category and nightly rate when prompted.
+5. Configure its category, rate, operational status, and applicable accommodation charges in the room configuration area.
+6. Reload the staging app and confirm the new room remains in the room list.
+
+IMPORTANT SCOPE / NOT YET IMPLEMENTED
+- This is a room-inventory and configuration repair, not the complete multi-step new-hotel provisioning wizard.
+- Hotel profile editing already exists in Admin Settings; this patch does not redesign it.
+- Departments/outlets and menus still require their existing POS/Operations configuration workflows and verification.
+- Staff accounts must be created in Supabase Authentication and assigned secure pms_staff_profiles roles. The legacy local Admin user list is not a substitute for Supabase Auth and must not be used to provision cloud staff.
+- A new hotel's complete database schema, property-scoped RLS, Storage bucket, and Main Admin bootstrap still require a separately reviewed SQL deployment. The included V79 foundation is not a turnkey new-hotel database installer.
+- No remote Supabase project or Netlify site is changed by this ZIP.
+
+SAFETY
+- Keep the current deployed website and original ZIP as backups.
+- Test only on the dedicated staging Supabase project and staging Netlify origin.
+- Do not run production migrations or switch the staging app to the production project.
+- Before production use, test adding a room, configuring its rate, assigning a reservation, room move, availability, occupancy, reports, and two-device sync.

@@ -1,0 +1,30 @@
+LYNNAYA OUDOM PMS/POS — V77 CLOUD SAVE VERIFICATION FIX
+
+V77 builds on the supplied V76 package. It is a client-side synchronization fix and does not require a database schema change.
+
+Changes:
+- Keeps resort_room_configs_v2 in the operational-state cloud synchronization allowlist and verifies the active property_id and exact storage_key on every write.
+- Compares normalized JSON values (including recursively sorted object keys) so JSONB objects and equivalent local JSON text are not treated as different merely because their text formatting differs.
+- Requires the Supabase upsert to return the saved row and verifies property_id, storage_key, and normalized state_value before clearing a queued item.
+- Clears only the exact queue revision that was verified. If a newer local edit arrives during a save, that newer revision remains queued.
+- Preserves existing local values when a cloud snapshot differs. A differing local value is queued for verified upload instead of being overwritten by the cloud snapshot. Cloud values are restored only when the corresponding local key is absent.
+- Keeps pending changes in the durable localStorage retry queue after failed writes and retries every five seconds while signed in, including after reopening the app. It also retries when the device comes back online or a new local change is queued.
+- Displays the active property ID in the cloud synchronization status.
+- Updates the PWA service-worker cache version to V77.
+
+Data safety:
+- Does not change reservation synchronization or the database schema.
+- Does not delete or rewrite reservations, folios, postings, payments, sales, or audit records as part of this patch.
+- Existing pending queue data is retained. Do not clear browser/app storage while cloud saves are pending.
+
+Deployment and verification:
+1. Back up the current PMS/POS data before deployment.
+2. Deploy all files from this V77 ZIP together, replacing the previous app files.
+3. Open the app online, sign in, and check the cloud status for the expected property ID.
+4. Change a room category/rate/status, wait for “Operational records saved and verified”, then reload and confirm the room configuration remains correct.
+5. Repeat on a second device using the same property and Supabase project.
+6. Test offline editing followed by reconnecting; the pending queue should retry automatically.
+
+Limitations:
+- Live Supabase verification cannot be performed from this build environment. The final confirmation must be made against the deployed project and its authenticated RLS policies.
+- V77 deliberately favors protecting existing local data over automatically replacing it with cloud data when both exist and differ. If two devices independently changed the same key, this version does not perform field-level merging; the local copy on the device doing reconciliation is preserved and queued for upload.

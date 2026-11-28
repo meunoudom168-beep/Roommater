@@ -1,0 +1,75 @@
+LYNNAYA OUDOM PMS/POS — V79 STAGING CLOUD STORAGE REPAIR
+========================================================
+
+TARGET
+------
+Dedicated Roommaster-iq STAGING project only:
+  Project ID: xrwilufgneaoitwratgt
+  Hotel: Lynnaya Oudom Resort
+  Hotel UUID: ef13bf43-04e8-4aef-8936-16b86759dc8d
+  Main Admin: meunoudom9@gmail.com
+  Main Admin Auth UUID: 8fab8b3a-43e7-41b4-8f03-f0655494bf23
+
+DO NOT run this migration in the production Lynnaya project.
+DO NOT deploy this ZIP over the live production Netlify site.
+
+WHAT THIS REPAIR FIXES
+----------------------
+1. Creates public.pms_reservation_store using the original V42/V69 snapshot
+   structure: property_id, room_bookings, updated_at, updated_by.
+2. Creates public.pms_app_state_store using the original V73 structure:
+   property_id, storage_key, state_value, updated_at, updated_by.
+3. Enables RLS and removes anonymous access. Access is granted only to active
+   authenticated members of the matching hotel.
+4. Reservation snapshots are limited to Main Admin, Admin, Manager and
+   Reception memberships.
+5. The combined operational-state store contains folio, receivable/payable,
+   POS and audit data. Until the application separates those keys by role, its
+   cloud read/write is limited to Main Admin, Admin and Manager memberships.
+6. The app reads property_id from the signed-in staff profile for cloud sync.
+   The local UI profile label 'property-1' remains a local identifier and is no
+   longer sent as the cloud hotel ID when the profile has a property_id UUID.
+7. The reservation retry migration checks the old 'property-1' pending queue and
+   keeps it until the matching snapshot has been verified in Supabase.
+8. Service-worker cache version is advanced so the staging site fetches the
+   repaired application shell.
+
+DEPLOYMENT ORDER
+----------------
+1. Back up the Roommaster-iq staging project and keep the previous V79 ZIP.
+2. In Supabase Dashboard, verify the project ID is xrwilufgneaoitwratgt.
+3. Run V79-STAGING-CLOUD-STORAGE-SECURITY-FIX.sql in the staging SQL Editor.
+   The script aborts before creating the two cloud tables unless the expected
+   active Lynnaya hotel, Main Admin profile and active membership are present.
+4. Confirm both tables exist and review the policies in pg_policies.
+5. Deploy this ZIP to a separate staging Netlify site, not production.
+6. Open the staging app and sign in as meunoudom9@gmail.com.
+7. Verify that both cloud status areas report successful connection/save.
+8. Test a non-destructive reservation and confirm it appears in the staging
+   database. Do not use real guest data for initial testing.
+9. Test the app on a second staging device/browser after separately configuring
+   the same staging Supabase URL and publishable/anon key.
+
+DATA SAFETY
+-----------
+- No browser localStorage is cleared by this repair.
+- The reservation retry queue is retained until a verified cloud write succeeds.
+- The SQL migration is additive and does not delete existing records.
+- No service_role key or database password belongs in the browser app.
+- Existing Admin and Staff roles are not promoted by this repair.
+- Main Admin access is tied to the active hotel membership, not a global bypass.
+
+KNOWN LIMITATION
+----------------
+The existing V73 operational-state client stores several financial and
+operational datasets in one combined table. To avoid exposing those records to
+all staff, this staging repair permits only Main Admin, Admin and Manager roles
+to use that combined cloud store. Reservation sync additionally supports
+Reception. A future role-specific sync adapter is required before enabling
+cloud operational-state writes for cashier, housekeeping or general staff.
+
+VALIDATION STATUS
+-----------------
+JavaScript syntax checks and ZIP integrity checks are performed on this build.
+They do not prove live Supabase connectivity, RLS behavior, Realtime delivery,
+or Netlify deployment. Those must be tested in the actual staging project.

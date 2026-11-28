@@ -1,0 +1,53 @@
+LYNNAYA OUDOM PMS/POS — V73 COMPLETE OPERATIONAL CLOUD STATE
+
+WHY THIS UPDATE
+V72 synchronizes the reservation snapshot through public.pms_reservation_store.
+Several separate operational records were still browser-local only. V73 adds a
+second, additive store for selected operational data. Reservation data remains
+in its existing dedicated table and workflow.
+
+CLOUD-SYNCED OPERATIONAL DATA
+- Desk Folio
+- Accounts Receivable and Accounts Payable
+- POS sales and POS day closures
+- Shift closures
+- Audit Pack archives
+- POS groups, open checks, item catalogue and tax/service configuration
+- POS business date, next check number and day-open state
+- Retail inventory and customers
+- Waitlist, rate plans, guest messages and parking information
+
+EXCLUDED FROM THIS TABLE
+- Guest reservations (continue using pms_reservation_store)
+- Staff passwords, staff profile records, Supabase project credentials,
+  authentication/session tokens, and other unlisted browser keys
+
+INSTALLATION — IMPORTANT
+1. Keep a copy of the current deployed V72 files and export a full PMS/POS backup.
+2. In Supabase Dashboard, open SQL Editor.
+3. Run the complete V73-PMS-POS-CLOUD-STATE.sql script once.
+4. Confirm the table public.pms_app_state_store exists.
+5. Deploy ALL files in this ZIP together to the same HTTPS website folder.
+6. Open the app online and sign in with a valid Supabase-authenticated staff user.
+7. Allow the first cloud synchronization to finish before closing the app.
+
+HOW THE SYNC WORKS
+- Each selected local operational write is copied to a durable local pending queue.
+- After staff authentication, pending keys are upserted to Supabase and read back.
+- A queue entry is removed only after the returned key/value matches the sent value.
+- On startup, cloud values restore the selected local operational keys. The app
+  reloads once after restoration so React components initialize from restored data.
+- Reservation data continues using its existing durable reservation queue.
+
+IMPORTANT LIMITATIONS / SECURITY
+- The table policies require an authenticated Supabase session. Do not grant anon.
+- The included policies allow any authenticated user in that Supabase project to
+  access rows in this table. For production, add property-level authorization
+  tied to pms_staff_profiles / property membership before allowing multiple
+  unrelated hotels or tenant groups to share one Supabase project.
+- This migration is additive and does not delete or modify existing reservation
+  rows. It does not upload excluded keys or secrets.
+- This package has not been tested against the user's live Supabase project.
+  The first deployment must be verified with real write/read/reopen tests.
+- Do not clear browser data, uninstall the app, or re-import reservation PDFs
+  while any cloud save is pending.

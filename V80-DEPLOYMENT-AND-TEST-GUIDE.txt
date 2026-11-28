@@ -1,0 +1,113 @@
+LYNNAYA OUDOM PMS/POS — V80 FINANCIAL LEDGER REPAIR
+
+PURPOSE
+V80 adds a permanent, property-scoped Supabase financial transaction ledger for
+POS sales. The POS sale and its balanced debit/credit journal lines are written
+inside one PostgreSQL function transaction. The application does not issue a
+successful POS receipt unless Supabase confirms the permanent posting.
+
+FILES
+- index.html: V80 POS posting workflow; retains existing reservation, room
+  matrix, PDF, POS, PWA, and operational-state workflows.
+- V80-FINANCIAL-TRANSACTION-LEDGER.sql: additive database migration and RPC.
+- Existing assets and SQL guides are retained from the supplied V79 package.
+
+DATABASE INSTALLATION
+1. Back up the current staging Supabase project and export existing PMS data.
+2. Confirm V79-OPERATIONS-FOUNDATION.sql has already been run. V80 relies on
+   pms_v79_can_operate_pos(text) and pms_v79_has_property_access(text).
+3. Run V80-FINANCIAL-TRANSACTION-LEDGER.sql once in Supabase SQL Editor.
+4. Confirm these tables exist:
+   public.pms_financial_transactions
+   public.pms_financial_journal_lines
+5. Confirm authenticated staff can execute
+   public.pms_post_financial_transaction(text,text,text,text,date,jsonb,jsonb).
+6. Do not grant anon or browser clients direct INSERT/UPDATE/DELETE access to
+   the ledger tables. Writes must go through the validated RPC.
+
+POSTING BEHAVIOUR
+- Cash sale: debit CASH_ON_HAND; credit POS_REVENUE (and VAT_PAYABLE when tax
+  is present).
+- Non-cash tender: debit BANK_CLEARING; credit POS_REVENUE / VAT_PAYABLE.
+- Post to Room: debit GUEST_RECEIVABLE; credit POS_REVENUE / VAT_PAYABLE.
+- City Ledger: debit CITY_LEDGER_RECEIVABLE; credit POS_REVENUE / VAT_PAYABLE.
+- Journal debits and credits must balance exactly to the cent.
+- The POS source ID is stable for property + business date + check number.
+  Database uniqueness and a transaction-scoped lock prevent duplicate posting.
+- If the RPC fails or cannot be verified, the app stops the sale workflow and
+  displays POS NOT POSTED. It does not show the success alert or locally append
+  the sale as a completed transaction.
+- Existing local POS history and reservation records are not deleted or reset.
+
+ACCOUNTING CONFIGURATION NOTE
+The journal uses logical account codes CASH_ON_HAND, BANK_CLEARING,
+GUEST_RECEIVABLE, CITY_LEDGER_RECEIVABLE, POS_REVENUE and VAT_PAYABLE. These
+are durable subledger account labels, not a claim that the hotel's chart of
+accounts has already been mapped. Before production financial reporting, the
+hotel accountant must map/approve these codes and verify tax/service-charge
+accounting treatment. Current V80 posts gross POS receipts and separates the
+recorded POS VAT amount; service charge remains within POS_REVENUE pending
+confirmation of the hotel's accounting policy.
+
+REQUIRED STAGING TEST
+1. Deploy all ZIP contents to the staging Netlify site only.
+2. Sign in with a cashier/manager/reception account assigned to the staging
+   property. Confirm the cloud status shows connected.
+3. Make one small TEST Cash POS sale. Confirm one transaction header and its
+   journal lines appear in Supabase; total debits must equal total credits.
+4. Repeat for QR/non-cash, Post to Room, and City Ledger.
+5. Close the app completely and reopen it. Confirm POS sale history and the
+   permanent ledger records remain available.
+6. Open the same staging property on another authorized device and confirm
+   the sale history restores from cloud state and the ledger is readable.
+7. Confirm cashier/day-end reports reconcile to the POS sales. Void/refund
+   behaviour is not automatically posted as a reversing journal in this patch;
+   do not treat void/refund accounting as verified until separately tested.
+8. Remove only clearly marked TEST transactions using approved app/database
+   test procedures after verification. Never delete live financial records.
+
+LIMITATIONS
+- This package cannot connect to or test the user's live Supabase project from
+  this build environment. Database migration and real-user tests are required.
+- This V80 change makes POS sale posting atomic with its own journal. It does
+  not yet convert every legacy front-desk folio/payment/debit/credit action into
+  the new ledger. Those workflows remain on their existing cloud snapshot and
+  reservation synchronization paths until separately migrated and reconciled.
+- Do not replace the production project with staging or clear browser storage.
+
+
+V80 USER ADMINISTRATION — SUPABASE AUTH INTEGRATION
+--------------------------------------------------
+See V80-USER-ADMIN-DEPLOYMENT.txt for the complete setup sequence.
+Run V80-USER-ADMIN-SUPABASE.sql, deploy supabase/functions/swift-service/index.ts,
+then deploy this ZIP. User Administration now lists cloud staff profiles,
+creates Auth accounts, and activates/deactivates/deletes staff through the
+secured Edge Function. The service-role key remains server-side only.
+
+
+V80 EMAIL AUTHENTICATION REPAIR ADDENDUM
+---------------------------------------
+The V80 email-auth repair package changes staff login and account creation to
+use real email addresses, and lowers the create-password minimum from 8 to 6
+characters. A six-digit PIN can be used if the Supabase Auth Email provider
+policy is set to minimum length 6 with no extra character requirements.
+Hosted Supabase Auth does not accept four-character passwords.
+
+Deploy the updated supabase/functions/swift-service/index.ts and the updated
+index.html/sw.js from the repair ZIP. Follow V80-USER-ADMIN-DEPLOYMENT.txt
+for staging validation and the safe migration path for existing .local users.
+No database schema change is required for this authentication repair.
+
+V80 FIX — IMMEDIATE VERIFIED ROOM STATUS SAVE
+- Check-In (including passport-complete check-in) and Check-Out now write the
+  updated room-bookings snapshot to local storage and the durable pending queue
+  before relying on the regular debounce sync.
+- When cloud sync is ready and online, the status action performs an immediate
+  Supabase upsert and read-back verification. The UI reports whether Supabase
+  verified the save or the snapshot remains queued locally for retry.
+- Group check-in and group check-out use the same immediate save path.
+- Check-In timestamps and checked-in-by metadata are recorded.
+TEST: Check in/out one test booking, wait for the action message to say
+"Verified saved to Supabase", close the app, reopen it, and confirm status.
+If the message says locally queued/cloud verification failed, do not close the
+app before the pending queue appears in Cloud Sync diagnostics; share the error.

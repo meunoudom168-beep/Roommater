@@ -1,0 +1,61 @@
+LYNNAYA OUDOM PMS V79 — NEWS FEED PDF REPAIR
+================================================
+
+I inspected the V79 staging ZIP. The News Feed uploader uses three separate
+Supabase operations:
+  1. Upload the PDF to Storage bucket `pdf-files`.
+  2. Insert its metadata into `public.pdf_documents`.
+  3. Insert the post into `public.pms_news_posts`.
+
+The previous staging security migration did not define News Feed PDF policies.
+The legacy setup SQL also contains older anon-role policies; do not use those
+as the V79 security model.
+
+STAGING TARGET
+--------------
+Project ID: xrwilufgneaoitwratgt
+Hotel: Lynnaya Oudom Resort
+Hotel UUID: ef13bf43-04e8-4aef-8936-16b86759dc8d
+
+Run only in the dedicated staging project. Never run this in the production
+Lynnaya project.
+
+REPAIR STEPS
+------------
+1. Confirm V79-STAGING-STAFF-AUTH-BOOTSTRAP.sql and the staging Main Admin
+   bootstrap have already completed.
+2. Open Supabase Dashboard for project xrwilufgneaoitwratgt.
+3. Open SQL Editor.
+4. Open V79-STAGING-NEWS-FEED-PDF-SECURITY-FIX.sql from this ZIP.
+5. Review the SQL, then run it once.
+6. Verify that `pdf-files` exists and is private.
+7. Sign in to the staging PMS with an active staff account and retry one PDF.
+
+SECURITY
+--------
+- The bucket remains private.
+- Anonymous access is revoked.
+- Only active authenticated staff can read/upload PDFs and manage News Feed
+  posts/PDF records.
+- All active staff can delete News Feed PDFs/posts, matching the shared
+  staging workflow requested.
+- This migration does not delete existing posts, metadata rows, or files.
+- It does not change reservation, folio, POS, or operational-state policies.
+- Never place a Supabase service_role/secret key in the browser.
+
+DIAGNOSTICS IN THIS PATCH
+-------------------------
+The Publish error now identifies the stage that failed:
+- PDF Storage upload (bucket: pdf-files)
+- PDF library metadata insert (table: pdf_documents)
+- News Feed post insert (table: pms_news_posts)
+
+It also checks that a real Supabase Auth session exists before attempting
+the upload. A SQL Editor `auth.uid()` result of NULL is expected outside an
+app user's authenticated request and is not proof that the app is logged out.
+
+LIMITATION
+----------
+I can inspect and statically validate this ZIP, but cannot connect to your
+private Supabase project or execute its SQL from here. After applying the
+migration, the real upload must be tested in the staging app.

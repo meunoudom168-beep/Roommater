@@ -1,0 +1,21 @@
+LYNNAYA OUDOM RESORT PMS V79 — MATRIX CHECKOUT DATE RULE FIX
+
+CHANGE
+- Applied globally to every room in the Availability Matrix.
+- Check-in date is included as an occupied night.
+- Check-out date is excluded as an occupied night.
+- Checked-out reservations remain visible in pink for the nights actually stayed.
+- A checked-out reservation no longer appears on its departure date.
+- Same-day checkout and next guest check-in are treated as normal turnover, not an overlap.
+- Cancelled reservations remain struck through; No Show remains dark grey; Reserved remains purple; In-House remains mustard/gold.
+
+SAFETY
+- This changes matrix date rendering only. It does not rewrite, delete, or alter stored reservation dates, room assignments, notes, folios, deposits, payments, or Supabase rows.
+- Existing room booking and cloud synchronization logic is retained.
+- Service worker cache version is bumped to force installed PWAs to load the updated matrix code.
+
+VALIDATION
+- Inline JavaScript syntax check passed.
+- Main bundled JavaScript syntax check passed.
+- ZIP archive integrity should be checked after packaging.
+- Live Supabase behavior and production deployment have not been tested from this environment.

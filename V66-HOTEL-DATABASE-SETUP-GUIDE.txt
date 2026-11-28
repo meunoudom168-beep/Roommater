@@ -1,0 +1,48 @@
+LYNNAYA OUDOM PMS/POS V66 — HOTEL DATABASE CONNECTION
+
+WHAT CHANGED
+1. Lynnaya's existing Supabase project remains the built-in default.
+2. A hotel can configure a different Supabase project from the login screen:
+   Hotel Database Configuration.
+3. The switch is verified against the TARGET hotel's own Supabase Auth project.
+   The target account must sign in successfully and have an active
+   pms_staff_profiles row with role = 'main_admin'. The profile email must match
+   the authenticated email entered in the form.
+4. Target credentials are used only for verification and are not saved.
+   The URL and browser-safe publishable/anon key are saved locally on that
+   device/browser. Each device/browser must be configured separately.
+5. Use "Use Lynnaya Default Project" to remove the local override and return
+   this device to Lynnaya's built-in Supabase project.
+6. The app continues to resolve roles separately: main_admin => Main Admin,
+   admin => Admin, and staff => Staff.
+
+NEW HOTEL SETUP
+A. Create a new Supabase project for the hotel.
+B. Run the PMS schema/setup SQL required by the release in that project.
+C. Run SUPABASE-V64-SECURE-AUTH-RLS.sql after reviewing its bootstrap section.
+   For a new hotel, replace the sample bootstrap email with the new hotel's
+   initial Auth user email before running it.
+D. Create the hotel's initial Main Admin Auth user in Supabase Authentication.
+E. Run SUPABASE-NEW-HOTEL-MAIN-ADMIN-TEMPLATE.sql, replacing
+   YOUR_MAIN_ADMIN_EMAIL with the exact email used in step D.
+F. In V66 login screen > Hotel Database Configuration, enter that project's
+   Project URL, browser-safe publishable/anon key, and the same Main Admin
+   email/password. Select Verify Target Main Admin & Switch Database.
+G. After the app reloads, sign in using an account provisioned in that hotel.
+
+SECURITY NOTES
+- Never place a Supabase service_role key or secret key in the app.
+- The Main Admin verification is a client-side ownership/role check against
+  the target project's Auth and profile table. It does not create the target
+  project's schema or users.
+- The database connection override is per browser/device, not a cloud-wide
+  tenant directory. Configure each device that should connect to that hotel.
+- Keep the V64 secure-auth RLS policies enabled. Review all SQL and policies
+  before production use.
+- Existing hotel operational tables/data are not deleted by this V66 change.
+
+TESTING
+- JavaScript syntax checks are run against the inline application scripts.
+- ZIP integrity is checked after packaging.
+- Live Supabase authentication and database switching require valid target
+  project credentials and cannot be simulated without them.

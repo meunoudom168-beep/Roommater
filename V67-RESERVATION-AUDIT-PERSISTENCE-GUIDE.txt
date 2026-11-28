@@ -1,0 +1,25 @@
+LYNNAYA OUDOM PMS/POS V67 — RESERVATION & AUDIT JOURNAL PERSISTENCE
+
+IMPORTANT V67 BEHAVIOR
+1. App startup no longer imports the newest Reservation Listing or Daily Report PDF automatically. PDF import remains available from the existing manual Import Latest buttons.
+2. Supabase pms_reservation_store is the reservation source of truth. The app loads its saved room_bookings snapshot at startup and sends subsequent roomBookings changes to Supabase. Local storage remains an offline cache.
+3. Check-in, checkout, reservation edits, room moves, folio postings, payments and other booking changes remain in the guest booking JSON and are synced with Supabase.
+4. After Run Audit or Save Audit Pack from Live PMS/POS data, the app archives a complete pre-clear snapshot and marks eligible journal entries with journalClearedAt/journalAuditDate. The Posting Journal and Journal Listing show only uncleared entries.
+5. IMPORTANT: clearing the operational journal does NOT delete or remove a transaction from Master Folio or Extra Folio. Room folio history and balances continue to include the original entries. The archived Audit Pack retains the complete transactions for that audit date.
+6. If the audit snapshot cannot be saved, the live journal is not cleared.
+
+DEPLOYMENT / SQL
+- This update reuses the existing pms_reservation_store table and does not require a new SQL migration.
+- Keep the existing Supabase project URL/key and existing RLS configuration. Do not expose a service_role key in the browser.
+- Ensure the authenticated staff role can SELECT and UPSERT the property's pms_reservation_store row under the existing RLS policy.
+- Before deployment, export a full PMS backup and test using a non-production copy or a quiet period.
+
+TEST PLAN
+A. Import one PDF manually, check in a guest, edit the guest name/date, wait until the cloud status confirms sync, close/reopen the PWA. Confirm no PDF is re-imported and the edited In-House record remains.
+B. Post a charge and payment to a room. Confirm they appear in the guest folio and Posting Journal.
+C. Run Audit / save the Live Audit Pack. Confirm the Posting Journal clears for the audited date, but both original charge and payment remain in that room's folio and the Archived Audit Pack.
+D. Close/reopen and verify the cleared journal stays cleared while folio history and balance remain unchanged.
+E. Upload a newer PDF and import it manually only after reviewing the intended import behavior.
+
+NOTE
+A successful local JavaScript/ZIP test cannot prove live Supabase credentials, RLS, network access, or multi-device behavior. Verify the cloud sync status in the deployed hotel environment before relying on the database as the only backup.

@@ -1,0 +1,18 @@
+LYNNAYA V80 — AUTOMATIC/BULK CHECK-IN & CHECK-OUT PERSISTENCE REPAIR
+
+Fixes included:
+- Bulk Check-In by Date now immediately queues and writes the updated room-booking snapshot to Supabase, then verifies it.
+- Bulk Check-Out by Date now immediately queues and writes the updated snapshot to Supabase, then verifies it.
+- Bulk check-in/check-out also update the secondary reservation list timestamps/status consistently.
+- Single-room status and passport-completion check-in snapshot merging now locate the reservation by booking ID against the freshest local snapshot, avoiding stale array/index overwrites.
+- The durable-save queue now schedules a flush retry if an immediate room-status save encounters an existing save lock.
+- Imported date-based status classification normalizes date formats before comparison.
+- Existing manual statuses remain preserved on local load; real-name import updates guest identity/import metadata without replacing the existing reservation status.
+
+Date-based import status rule (not an automatic live transition):
+- Check-out date before today: Check-Out
+- Check-in date today: Reserved (staff check-in remains an explicit action)
+- Check-in before today and check-out today or later: In-House
+- Other dates: Reserved
+
+Deployment: Replace the existing staging files with this ZIP and test a single-room check-in, bulk check-in, single-room check-out, and bulk check-out. For each action, wait for the Supabase verification message before closing the app.

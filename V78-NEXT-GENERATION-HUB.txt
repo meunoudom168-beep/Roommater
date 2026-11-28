@@ -1,0 +1,22 @@
+LYNNAYA OUDOM PMS/POS — V78 NEXT GENERATION OPERATIONS HUB
+
+Foundation release built directly on V77 CLOUD SAVE VERIFICATION FIX.
+
+Included in V78:
+- New Next Gen Hub navigation entry.
+- Six-module overview with shortcuts to existing PMS Dashboard, POS, Manager Dashboard, Reports and Admin/cloud configuration.
+- Explicit availability labels to avoid presenting planned work as completed functionality.
+- PWA cache version advanced to v78.
+
+Preservation:
+- No Supabase schema changes or SQL migration.
+- No changes to reservations, folios, postings, payments, sales, room configurations, audit records or existing access rules.
+- V77 cloud synchronization code is retained.
+
+Roadmap still requiring implementation and validation:
+- Scheduled automation/notifications.
+- Granular role and property-scoped access enforcement.
+- Deeper POS and management analytics integration.
+- Multi-device/offline conflict testing in the live Supabase project.
+
+Deploy all package files together over HTTPS. Back up V77 and data first. Test the new hub shortcuts and existing operational workflows before production sign-off.

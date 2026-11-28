@@ -1,0 +1,37 @@
+LYNNAYA OUDOM PMS V79 STAGING — CLOUD PERSISTENCE PATCH 1
+
+WHAT CHANGED
+- Added the Operations Center store (Lynnaya Oudom resort_operations_v1) to the existing authenticated Supabase app-state sync allowlist.
+- Added Tour Desk vehicle/guide records, report meal/tour-agent list, and button-visibility preferences to the same allowlist.
+- Bumped the PWA service-worker cache version so installed clients request the updated app shell.
+- No database schema or SQL migration is included or required by this code-only allowlist change.
+
+IMPORTANT DATA SAFETY
+- Keep the existing staging Supabase project, property ID, and staff accounts unchanged.
+- Do not clear browser/app storage before confirming that all pending local records have synchronized.
+- Do not replace the production database or point this staging build at production.
+- This patch does not restore records that are already absent from both local devices and Supabase.
+
+WHAT THIS PATCH DOES NOT PROVE
+- It does not prove that the existing Supabase tables have the correct RLS policies or that the live database accepts writes.
+- It does not independently test live reservation, folio, payment, POS, or PDF data because no live database session is available during package preparation.
+- Reservation snapshots continue to use pms_reservation_store. Other operational records continue to use pms_app_state_store.
+
+DEPLOY / VERIFY
+1. Keep a copy of the currently deployed ZIP and do not delete any device/browser data.
+2. Deploy the contents of this ZIP to the staging Netlify site only.
+3. Open the app online, sign in, and wait for the PMS/POS cloud status to say that operational records are saved and verified.
+4. Create one clearly identifiable TEST reservation note and one TEST posting/payment using a small amount; wait for both reservation and operational cloud statuses to confirm save/verification.
+5. Close the app, reopen it on a second device, and verify those test records appear. Then remove the test records using the app's normal controls and verify the removals.
+6. If the status shows Cloud diagnostic, Cloud save pending, permission denied, or verification mismatch, stop testing and send the exact status text. Do not continue entering live transactions.
+
+SCOPE
+This is a targeted cloud-persistence patch, not a complete hotel onboarding/setup wizard. Existing property identity and current database configuration are preserved.
+
+V79 MATRIX STATUS DISPLAY PATCH — 2026-11-25
+- Checked-out reservations remain visible in the Availability Matrix in pink for their original stay range, including the departure date.
+- Checked-out records are added only to the matrix display query; they do not become occupied-room records or block a new reservation.
+- No Show now uses a dark-grey background with white text.
+- Cancelled remains grey with strikethrough text.
+- Existing Reserved (purple) and In-House (mustard/gold) matrix colours are preserved.
+- Service-worker cache version was increased so installed PWA clients fetch the updated matrix.

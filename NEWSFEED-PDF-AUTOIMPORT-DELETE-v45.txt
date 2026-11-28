@@ -1,0 +1,19 @@
+LYNNAYA OUDOM PMS v46 — SUPABASE PDF UPLOAD + AUTO-IMPORT + DELETE FIX
+
+Changes:
+0. Fix existing-project PDF upload permissions: ensure the private pdf-files bucket, Storage INSERT/SELECT policies, and pdf_documents INSERT/SELECT policies exist for anon and authenticated clients. Accept Android PDF providers that report application/octet-stream.
+1. On app startup, wait briefly for the PMS/PDF parser to initialize, then automatically scan the latest Supabase pdf_documents records and import the newest matching Reservation Listing PDF. The existing Real Name PDF startup import follows afterward.
+2. Publishing a Reservation Listing PDF in News Feed continues to auto-import it without a confirmation prompt.
+3. Delete PDF now permanently removes the Storage object, pdf_documents metadata row, and the entire News Feed post. The News Feed is then reloaded from Supabase; no empty post/placeholder is retained.
+4. SQL migration adds DELETE policies and table grants for anon and authenticated roles for pdf_documents, storage.objects (pdf-files bucket only), and pms_news_posts.
+
+DEPLOY:
+- Deploy the contents of this ZIP to Netlify after running the updated NEWS-FEED-SUPABASE-SQL.sql in Supabase SQL Editor.
+- In Supabase SQL Editor, run NEWS-FEED-SUPABASE-SQL.sql. This is the required permission migration for deleting PDFs/posts.
+- If setting up a new project, run SUPABASE-SETUP.sql instead (it includes the relevant permissions).
+
+NOTES:
+- Auto-import only imports a PDF that matches the app's Reservation Listing parser. A generic PDF remains in the shared library and is not imported as reservations.
+- Delete is permanent and removes the associated post as requested.
+- Browser-key anon policies allow any visitor who can access the app to delete shared PDFs/posts. Use Supabase Auth and restrictive staff policies before exposing this app publicly.
+- JavaScript syntax and ZIP integrity are checked locally; live Supabase permissions and PDF import must be verified in the deployed project.

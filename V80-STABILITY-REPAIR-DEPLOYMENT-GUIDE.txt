@@ -1,0 +1,37 @@
+LYNNAYA V80 — STABILITY / CLOUD PERMISSIONS REPAIR
+
+WHAT WAS CHANGED IN THIS REPAIR PACKAGE
+- Added V80-AUTHENTICATED-RESERVATION-AND-NEWSFEED-REPAIR.sql.
+- The migration preserves all existing reservation rows and JSONB snapshots.
+- Reservation reads/writes are restricted to authenticated staff with V79 property access.
+- News Feed and PDF metadata/Storage access is restricted to authenticated, active staff.
+- Anonymous access is revoked from the reservation, News Feed, PDF metadata, and Storage objects grants used by these features.
+- The app's staging-only project guard and local Supabase configuration key are unchanged.
+- No hotel credentials, Supabase URL/key, production database ID, staff users, or reservation data were modified.
+
+REQUIRED ORDER — DO NOT SKIP
+1. Back up your Supabase project first (Supabase Dashboard > Database > Backups / export).
+2. Confirm the V80 app is connected to the intended dedicated V80 staging project. This package deliberately blocks the known Lynnaya production project.
+3. In that SAME project, confirm V79-OPERATIONS-FOUNDATION.sql has been run successfully.
+4. Confirm V80-USER-ADMIN-SUPABASE.sql has been run and active staff profiles have the correct property_id.
+5. Run V80-AUTHENTICATED-RESERVATION-AND-NEWSFEED-REPAIR.sql in Supabase SQL Editor.
+6. Check the SQL Editor for errors. If it fails, do not deploy the package; preserve the error message for diagnosis.
+7. Sign in using an active staff account and test:
+   a. Edit one test reservation guest name and reservation note.
+   b. Wait for the app to display “Supabase verified” / saved confirmation.
+   c. Close and reopen the app, then verify the exact values remain.
+   d. Check another device signed into the same property.
+   e. Upload, open/download, and delete a test image or document in News Feed.
+   f. Confirm an unauthenticated browser cannot read or modify these records/files.
+
+IMPORTANT PROPERTY ID REQUIREMENT
+- The signed-in staff profile's property_id must match the property's ID used by the app and reservation rows.
+- V79 access helper allows main_admin across properties and other active staff only for their assigned property / explicit property-access grant.
+- Do not guess or manually change property IDs. Compare the profile property_id with the configured active hotel property ID before testing.
+
+LIMITATIONS / HONEST TEST STATUS
+- Package integrity and JavaScript syntax checks were performed on the source package.
+- This environment cannot execute SQL inside your Supabase project or sign in to your hotel account.
+- Therefore, the migration has NOT been applied remotely and live reservation persistence has NOT been verified.
+- The SQL intentionally removes old permissive policies from the three app metadata tables. It may reveal missing staff/property setup that anonymous policies previously hid; that is safer than silently allowing public access.
+- The migration does not alter the app's automatic check-in/out logic or room-matrix logic. Those require separate behavioral regression tests.

@@ -1,0 +1,82 @@
+LYNNAYA OUDOM PMS V80 — EMAIL-BASED SUPABASE USER ADMINISTRATION
+
+AUTHENTICATION BEHAVIOUR
+- Staff accounts are created with a real email address. No username-to-
+  @staff.lynnaya.local conversion is used by the repaired login or create flow.
+- Staff sign in using the exact registered email address and their Supabase
+  Auth password.
+- Account creation accepts passwords of 6 or more characters. A six-digit
+  PIN is accepted when the Supabase project's Auth password policy is set to
+  a minimum of 6 and has no additional character-class requirement.
+- Four-character passwords are not supported by hosted Supabase Auth's
+  minimum password length (6). Do not bypass this with padding or a shared PIN.
+- Accounts created by the secured Edge Function are email-confirmed and their
+  linked pms_staff_profiles row is created active=true. No separate email
+  verification or extra login confirmation screen is added by the PMS.
+- Normal sign-in does not ask for a second PMS permission confirmation. The
+  profile must still exist and be active; this is the authorization control.
+- Staff-account creation/deactivation/deletion remains restricted to an active
+  PMS Admin/Main Admin on the server. Do not remove this check or expose the
+  Supabase service-role key to the browser.
+
+FILES UPDATED FOR THIS REPAIR
+- index.html: real-email login, email-only User Administration, 6-character
+  minimum for newly created passwords, email displayed in the staff list.
+- supabase/functions/swift-service/index.ts: validates and creates Auth users
+  using the supplied real email and inserts the matching active profile.
+- sw.js: cache version changed so deployed browsers fetch the repaired app.
+
+INSTALLATION — STAGING ONLY
+1. Back up the V80 STAGING Supabase project and the current staging site.
+2. Confirm V80-USER-ADMIN-SUPABASE.sql has already been applied. This repair
+   does not require a schema change and does not modify existing records.
+3. From the project root, deploy the updated Edge Function:
+     supabase functions deploy swift-service
+4. Confirm the function has its normal server-side Supabase environment:
+   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY.
+   Never place the service-role key in index.html, Netlify client variables,
+   chat, or a browser.
+5. Deploy the contents of this ZIP to the dedicated V80 staging site.
+6. In Supabase Dashboard > Authentication > Providers > Email, verify the
+   minimum password length is 6 and there are no extra required character
+   classes if you intend to allow six-digit numeric passwords. Supabase
+   recommends 8+ characters; six-digit PINs are less resistant to guessing.
+7. Sign in using an existing active Main Admin email/password.
+8. Open Admin > User Administration. Create a disposable test user with a
+   real email and a six-digit numeric password. Confirm it appears in
+   Authentication > Users and public.pms_staff_profiles with active=true.
+9. Sign out. Sign in using the test user's full email and six-digit password.
+   Confirm there is no username conversion and no extra PMS permission prompt.
+10. Deactivate/reactivate the disposable test account and verify the active
+    profile gate. Delete only the disposable test account after testing.
+
+EXISTING LEGACY USERNAME-BASED ACCOUNTS
+- Existing Auth users whose email ends in @staff.lynnaya.local are not
+  automatically renamed by this repair. No users or passwords are deleted.
+- To migrate one, first choose and verify the staff member's real email.
+  In Supabase Dashboard > Authentication > Users, update that Auth user's
+  email to the real address and complete any required confirmation workflow.
+  Then update only the matching profile email (using the same Auth user UUID):
+
+    update public.pms_staff_profiles
+       set email = lower('staff@example.com'),
+           updated_at = now()
+     where id = 'AUTH-USER-UUID';
+
+  Replace both placeholders with the verified real email and that user's
+  actual Auth UUID. Check that the email is not already used before updating.
+  Never edit auth.users directly with SQL. Test the migrated account before
+  migrating the next one. If a user already has a real email, no migration is
+  needed.
+
+SECURITY / LIMITATIONS
+- Four-digit passwords cannot be used with hosted Supabase Auth's minimum
+  six-character policy. A four-digit PIN would require a separate custom
+  authentication system and is not implemented in this patch.
+- Six-digit numeric passwords are technically accepted but are weak compared
+  with longer passwords. Prefer at least 8 characters for Admin accounts.
+- This build environment cannot connect to or test your live Supabase project.
+  Complete the staging tests above before production deployment.
+- The Edge Function still checks that the caller is an active Admin/Main Admin
+  for staff account management. This is server-side security, not an extra
+  confirmation prompt during staff login.
